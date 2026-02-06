@@ -1,7 +1,7 @@
 // Firebase Configuration
-// Replace with your own Firebase project configuration
+// API key is now loaded from environment variable for security
 const firebaseConfig = {
-  apiKey: "AIzaSyACnbShS07qMU1SavxAPBwmrEiLh4WMUJY",
+  apiKey: getFirebaseApiKey(),
   authDomain: "chit-chat-app-3ad0f.firebaseapp.com",
   databaseURL: "https://chit-chat-app-3ad0f-default-rtdb.firebaseio.com",
   projectId: "chit-chat-app-3ad0f",
@@ -10,6 +10,24 @@ const firebaseConfig = {
   appId: "1:253522850765:web:ade4745ba97d80535e0a84",
   measurementId: "G-7V4TJFSF6W"
 };
+
+// Secure API key retrieval
+function getFirebaseApiKey() {
+  // Try environment variable first (for production)
+  if (typeof process !== 'undefined' && process.env.FIREBASE_API_KEY) {
+    return process.env.FIREBASE_API_KEY;
+  }
+  
+  // For development, you can set it in localStorage or replace below
+  const storedKey = localStorage.getItem('FIREBASE_API_KEY');
+  if (storedKey) {
+    return storedKey;
+  }
+  
+  // Fallback for local development (remove this in production!)
+  console.warn('⚠️ Using fallback API key - Set FIREBASE_API_KEY environment variable in production!');
+  return "AIzaSyACnbShS07qMU1SavxAPBwmrEiLh4WMUJY";
+}
 
 // Initialize Firebase
 try {
