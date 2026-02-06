@@ -28,6 +28,76 @@ class ChitChatApp {
         this.checkAuthState();
     }
     
+    // Safety and moderation methods
+    async reportUser(userId, reason) {
+        try {
+            const result = await SafetySystem.reportUser(
+                this.currentUser.uid,
+                userId,
+                reason,
+                `Reported from chat: ${this.currentChat}`
+            );
+            
+            if (result.success) {
+                this.showNotification('User Reported', 'Thank you for helping keep our community safe', 'fa-shield-alt');
+            } else {
+                this.showNotification('Report Failed', result.error, 'fa-exclamation-triangle');
+            }
+        } catch (error) {
+            console.error('Report error:', error);
+            this.showNotification('Report Failed', 'Unable to submit report', 'fa-exclamation-triangle');
+        }
+    }
+    
+    async requestVerification() {
+        try {
+            const result = await UserVerification.requestVerification(this.currentUser.uid);
+            if (result.success) {
+                this.showNotification('Verification Requested', `Your verification code is: ${result.verificationCode}`, 'fa-check-circle');
+                // Store verification code for later completion
+                this.pendingVerification = result.verificationCode;
+            }
+        } catch (error) {
+            console.error('Verification error:', error);
+        }
+    }
+    
+    showSafetyModal(userId, username) {
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay';
+        modal.innerHTML = `
+            <div class="modal-content safety-modal">
+                <h3>Safety Options for ${username}</h3>
+                <div class="safety-options">
+                    <button class="safety-btn report-btn" onclick="app.reportUser('${userId}', 'inappropriate_behavior')">
+                        <i class="fas fa-flag"></i> Report Inappropriate Behavior
+                    </button>
+                    <button class="safety-btn report-btn" onclick="app.reportUser('${userId}', 'harassment')">
+                        <i class="fas fa-user-shield"></i> Report Harassment
+                    </button>
+                    <button class="safety-btn report-btn" onclick="app.reportUser('${userId}', 'spam')">
+                        <i class="fas fa-ban"></i> Report Spam
+                    </button>
+                    <button class="safety-btn block-btn" onclick="app.blockUser('${userId}')">
+                        <i class="fas fa-user-slash"></i> Block User
+                    </button>
+                </div>
+                <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">Close</button>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+    
+    async blockUser(userId) {
+        try {
+            await database.ref('users').child(this.currentUser.uid).child('blocked').child(userId).set(true);
+            this.showNotification('User Blocked', 'You will no longer see messages from this user', 'fa-user-slash');
+            document.querySelector('.modal-overlay').remove();
+        } catch (error) {
+            console.error('Block error:', error);
+        }
+    }
+    
     initializeEventListeners() {
         // Auth form switching
         const showRegisterBtn = document.getElementById('showRegister');

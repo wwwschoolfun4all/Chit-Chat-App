@@ -143,6 +143,201 @@ class SuperEncryption {
     }
 }
 
+// Safety and Moderation System
+class SafetySystem {
+    // Blocked words and phrases (can be expanded)
+    static BLOCKED_WORDS = [
+        // Explicit content
+        'sex', 'nude', 'naked', 'porn', 'xxx', 'nsfw',
+        // Inappropriate requests
+        'meet up', 'hookup', 'send nudes', 'trade pics',
+        // Age-related inappropriate content
+        'underage', 'minor', 'jailbait',
+        // Harmful content
+        'kill yourself', 'self harm', 'suicide',
+        // Predatory behavior
+        'groom', 'predator', 'creep'
+    ];
+    
+    // Suspicious patterns
+    static SUSPICIOUS_PATTERNS = [
+        /\b\d{1,3}[-.]?\d{1,3}[-.]?\d{1,3}[-.]?\d{1,3}\b/g, // IP addresses
+        /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, // Email addresses
+        /\b\d{10,}\b/g, // Phone numbers
+        /(?:http|ftp|https):\/\/[\w\-_]+(?:\.[\w\-_]+)+(?:[\w\-\.,@?^=%&:/~\+#]*[\w\-\@?^=%&/~\+#])?/g // URLs
+    ];
+    
+    // Check message for inappropriate content
+    static checkMessage(message) {
+        const lowerMessage = message.toLowerCase();
+        const issues = [];
+        
+        // Check for blocked words
+        for (const word of this.BLOCKED_WORDS) {
+            if (lowerMessage.includes(word)) {
+                issues.push({
+                    type: 'blocked_word',
+                    word: word,
+                    severity: 'high'
+                });
+            }
+        }
+        
+        // Check for suspicious patterns
+        for (const pattern of this.SUSPICIOUS_PATTERNS) {
+            const matches = message.match(pattern);
+            if (matches) {
+                issues.push({
+                    type: 'suspicious_pattern',
+                    matches: matches,
+                    severity: 'medium'
+                });
+            }
+        }
+        
+        // Check for rapid message sending (potential spam)
+        const messageLength = message.length;
+        if (messageLength > 1000) {
+            issues.push({
+                type: 'long_message',
+                length: messageLength,
+                severity: 'low'
+            });
+        }
+        
+        return issues;
+    }
+    
+    // Filter inappropriate content
+    static filterMessage(message) {
+        let filteredMessage = message;
+        const issues = this.checkMessage(message);
+        
+        // Replace blocked words with asterisks
+        for (const issue of issues) {
+            if (issue.type === 'blocked_word') {
+                const regex = new RegExp(issue.word, 'gi');
+                filteredMessage = filteredMessage.replace(regex, '*'.repeat(issue.word.length));
+            }
+        }
+        
+        // Remove suspicious patterns
+        for (const issue of issues) {
+            if (issue.type === 'suspicious_pattern') {
+                for (const match of issue.matches) {
+                    filteredMessage = filteredMessage.replace(match, '[REDACTED]');
+                }
+            }
+        }
+        
+        return {
+            filtered: filteredMessage,
+            issues: issues,
+            allowed: issues.filter(i => i.severity === 'high').length === 0
+        };
+    }
+    
+    // Report suspicious behavior
+    static async reportUser(reporterId, reportedUserId, reason, evidence) {
+        try {
+            const reportId = database.ref('reports').push().key;
+            const report = {
+                id: reportId,
+                reporter: reporterId,
+                reported: reportedUserId,
+                reason: reason,
+                evidence: evidence,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                status: 'pending'
+            };
+            
+            await database.ref('reports').child(reportId).set(report);
+            
+            // Auto-suspend if multiple reports
+            const reportsSnapshot = await database.ref('reports')
+                .orderByChild('reported')
+                .equalTo(reportedUserId)
+                .once('value');
+            
+            const reports = reportsSnapshot.val() || {};
+            const pendingReports = Object.values(reports).filter(r => r.status === 'pending');
+            
+            if (pendingReports.length >= 3) {
+                await this.suspendUser(reportedUserId, 'Auto-suspended due to multiple reports');
+            }
+            
+            return { success: true, reportId };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+    
+    // Suspend user
+    static async suspendUser(userId, reason) {
+        try {
+            await database.ref('users').child(userId).update({
+                suspended: true,
+                suspensionReason: reason,
+                suspensionTime: firebase.database.ServerValue.TIMESTAMP
+            });
+            
+            return { success: true };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+    
+    // Check if user is suspended
+    static async isUserSuspended(userId) {
+        try {
+            const snapshot = await database.ref('users').child(userId).once('value');
+            const userData = snapshot.val();
+            return userData && userData.suspended === true;
+        } catch (error) {
+            return false;
+        }
+    }
+}
+
+// User Verification System
+class UserVerification {
+    static async requestVerification(userId) {
+        try {
+            const verificationId = database.ref('verifications').push().key;
+            const verification = {
+                id: verificationId,
+                userId: userId,
+                status: 'pending',
+                requestedAt: firebase.database.ServerValue.TIMESTAMP,
+                verificationCode: Math.random().toString(36).substring(2, 8).toUpperCase()
+            };
+            
+            await database.ref('verifications').child(verificationId).set(verification);
+            return { success: true, verificationCode: verification.verificationCode };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+    
+    static async completeVerification(verificationId, userId) {
+        try {
+            await database.ref('verifications').child(verificationId).update({
+                status: 'completed',
+                completedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+            
+            await database.ref('users').child(userId).update({
+                verified: true,
+                verifiedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+            
+            return { success: true };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    }
+}
+
 // Encryption key (in production, this should be handled more securely)
 const ENCRYPTION_KEY = "chitchat-super-encryption-key-2024-military-grade";
 const SESSION_KEYS = new Map(); // Store session keys per chat
@@ -312,25 +507,40 @@ class FirebaseService {
         });
     }
     
-    // Message management with super encryption
+    // Message management with super encryption and safety
     static async sendMessage(chatId, senderId, messageText) {
         try {
+            // Check if user is suspended
+            const isSuspended = await SafetySystem.isUserSuspended(senderId);
+            if (isSuspended) {
+                return { success: false, error: 'Account suspended' };
+            }
+            
+            // Filter message for inappropriate content
+            const safetyResult = SafetySystem.filterMessage(messageText);
+            if (!safetyResult.allowed) {
+                return { success: false, error: 'Message contains inappropriate content' };
+            }
+            
+            // Use filtered message
+            const filteredMessage = safetyResult.filtered;
+            
             // Generate unique session key for this message
             const sessionKey = SuperEncryption.generateSessionKey();
             SESSION_KEYS.set(chatId + ':' + Date.now(), sessionKey);
             
             // Create message fingerprint
-            const fingerprint = SuperEncryption.createFingerprint(messageText);
+            const fingerprint = SuperEncryption.createFingerprint(filteredMessage);
             
             // Triple layer encrypt with session key
-            const encryptedPackage = SuperEncryption.encryptMessage(messageText, sessionKey);
+            const encryptedPackage = SuperEncryption.encryptMessage(filteredMessage, sessionKey);
             
             // Also encrypt with master key for redundancy
             const masterEncrypted = SuperEncryption.encryptMessage(
                 JSON.stringify({
                     sessionKey: sessionKey,
                     fingerprint: fingerprint,
-                    message: messageText
+                    message: filteredMessage
                 }), ENCRYPTION_KEY
             );
             
@@ -344,7 +554,8 @@ class FirebaseService {
                 fingerprint: fingerprint,
                 timestamp: firebase.database.ServerValue.TIMESTAMP,
                 type: 'text',
-                encryption: 'triple-layer-military-grade'
+                encryption: 'triple-layer-military-grade',
+                safetyIssues: safetyResult.issues.length > 0 ? safetyResult.issues : null
             };
             
             await messagesRef.child(chatId).child(messageId).set(message);
