@@ -159,13 +159,52 @@ class SafetySystem {
         'groom', 'predator', 'creep'
     ];
     
-    // Suspicious patterns
+    // Suspicious patterns (but allow known safe URLs)
     static SUSPICIOUS_PATTERNS = [
         /\b\d{1,3}[-.]?\d{1,3}[-.]?\d{1,3}[-.]?\d{1,3}\b/g, // IP addresses
         /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, // Email addresses
         /\b\d{10,}\b/g, // Phone numbers
-        /(?:http|ftp|https):\/\/[\w\-_]+(?:\.[\w\-_]+)+(?:[\w\-\.,@?^=%&:/~\+#]*[\w\-\@?^=%&/~\+#])?/g // URLs
+        // URLs (but we'll filter these separately to allow safe ones)
     ];
+    
+    // Known safe URLs
+    static SAFE_URLS = [
+        'youtube.com', 'youtu.be',
+        'github.com', 'gitlab.com',
+        'stackoverflow.com', 'developer.mozilla.org',
+        'wikipedia.org', 'reddit.com',
+        'twitter.com', 'x.com',
+        'instagram.com', 'facebook.com',
+        'discord.com', 'discord.gg',
+        'twitch.tv', 'tiktok.com',
+        'linkedin.com', 'pinterest.com',
+        'imgur.com', 'giphy.com',
+        'tenor.com', 'gfycat.com'
+    ];
+    
+    // Check if URL is safe
+    static isUrlSafe(url) {
+        try {
+            const urlObj = new URL(url);
+            const domain = urlObj.hostname.toLowerCase();
+            
+            // Check if it's a known safe domain
+            for (const safeDomain of this.SAFE_URLS) {
+                if (domain.includes(safeDomain)) {
+                    return true;
+                }
+            }
+            
+            // Allow common content platforms
+            if (domain.includes('media') || domain.includes('cdn') || domain.includes('static')) {
+                return true;
+            }
+            
+            return false;
+        } catch (error) {
+            return false; // Invalid URL
+        }
+    }
     
     // Check message for inappropriate content
     static checkMessage(message) {
@@ -221,11 +260,24 @@ class SafetySystem {
             }
         }
         
-        // Remove suspicious patterns
+        // Handle URLs separately - check if they're safe
+        const urlRegex = /(?:http|ftp|https):\/\/[\w\-_]+(?:\.[\w\-_]+)+(?:[\w\-\.,@?^=%&:/~\+#]*[\w\-\@?^=%&/~\+#])?/g;
+        const urls = message.match(urlRegex) || [];
+        
+        for (const url of urls) {
+            if (!this.isUrlSafe(url)) {
+                filteredMessage = filteredMessage.replace(url, '[REDACTED URL]');
+            }
+        }
+        
+        // Remove other suspicious patterns
         for (const issue of issues) {
             if (issue.type === 'suspicious_pattern') {
                 for (const match of issue.matches) {
-                    filteredMessage = filteredMessage.replace(match, '[REDACTED]');
+                    // Don't double-redact URLs we already checked
+                    if (!match.startsWith('http')) {
+                        filteredMessage = filteredMessage.replace(match, '[REDACTED]');
+                    }
                 }
             }
         }
