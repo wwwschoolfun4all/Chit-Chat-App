@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 400px;
+            margin: 100px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .test-btn {
+            background: #5865f2;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        .test-btn:hover {
+            background: #4752c4;
+        }
+        .result {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 4px;
+            background: #f8f9fa;
+            border-left: 4px solid #5865f2;
+        }
+        .error {
+            border-left-color: #ed4245;
+            background: #fee;
+        }
+        .success {
+            border-left-color: #3ba55c;
+            background: #efe;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h2>Firebase Authentication Test</h2>
+        
+        <button class="test-btn" onclick="testFirebaseConfig()">Test Firebase Config</button>
+        <button class="test-btn" onclick="testAuthState()">Test Auth State</button>
+        <button class="test-btn" onclick="testEmailPasswordAuth()">Test Email/Password Auth</button>
+        
+        <div id="results"></div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+    
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyACnbShS07qMU1SavxAPBwmrEiLh4WMUJY",
+          authDomain: "chit-chat-app-3ad0f.firebaseapp.com",
+          databaseURL: "https://chit-chat-app-3ad0f-default-rtdb.firebaseio.com",
+          projectId: "chit-chat-app-3ad0f",
+          storageBucket: "chit-chat-app-3ad0f.firebasestorage.app",
+          messagingSenderId: "253522850765",
+          appId: "1:253522850765:web:ade4745ba97d80535e0a84",
+          measurementId: "G-7V4TJFSF6W"
+        };
+
+        function addResult(message, isError = false) {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `result ${isError ? 'error' : 'success'}`;
+            div.innerHTML = message;
+            results.appendChild(div);
+        }
+
+        function testFirebaseConfig() {
+            try {
+                firebase.initializeApp(firebaseConfig);
+                addResult('✅ Firebase initialized successfully');
+            } catch (error) {
+                addResult('❌ Firebase initialization failed: ' + error.message, true);
+            }
+        }
+
+        function testAuthState() {
+            const auth = firebase.auth();
+            auth.onAuthStateChanged((user) => {
+                if (user) {
+                    addResult(`✅ User logged in: ${user.email} (UID: ${user.uid})`);
+                } else {
+                    addResult('ℹ️ No user logged in');
+                }
+            });
+        }
+
+        async function testEmailPasswordAuth() {
+            try {
+                const auth = firebase.auth();
+                
+                // Test with a sample email/password
+                const testEmail = 'test@chitchat.local';
+                const testPassword = 'test123456';
+                
+                addResult('🔄 Testing login with: ' + testEmail);
+                
+                const result = await auth.signInWithEmailAndPassword(testEmail, testPassword);
+                addResult('✅ Login successful: ' + result.user.email);
+                
+                // Logout after successful login
+                await auth.signOut();
+                addResult('🔄 Logged out successfully');
+                
+            } catch (error) {
+                addResult('❌ Login test failed: ' + error.message, true);
+                
+                // Try to register the test user
+                if (error.message.includes('user-not-found') || error.message.includes('wrong-password')) {
+                    addResult('🔄 Trying to register test user...');
+                    try {
+                        const result = await auth.createUserWithEmailAndPassword(testEmail, testPassword);
+                        addResult('✅ Test user registered successfully');
+                        await auth.signOut();
+                    } catch (regError) {
+                        addResult('❌ Registration failed: ' + regError.message, true);
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
